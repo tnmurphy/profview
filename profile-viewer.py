@@ -9,6 +9,7 @@ import pygame.gfxdraw as draw
 from random import randint
 from pygame import Rect
 from profile import Profile
+from collections import deque
 import sys
 import pygame.locals
 import pygame.colordict
@@ -64,6 +65,11 @@ TargetType.classes = [
     TargetType(r".*", "unknown", "green"),
 ]
 
+class Target:
+    def __init__(self, name, rect):
+        self.name = name
+        self.rect = rect
+
 
 def draw_profile(screen, profile):
 
@@ -83,6 +89,7 @@ def draw_profile(screen, profile):
     rescale()
 
     while True:
+        view_targets = deque()
         for cpu_idx in range(0, cpus):
             y1 = cpu_idx * delta_y + 10
             height = delta_y - 20
@@ -112,7 +119,9 @@ def draw_profile(screen, profile):
                 tr = shortname.get_rect()
                 tr.topleft = x1+2, y1+2
                 screen.blit(shortname, tr)
-        start_time, end_time = yield
+
+                view_targets.append(Target(t[2], r))
+        start_time, end_time = yield view_targets
         rescale()
 
 
@@ -132,7 +141,7 @@ def viewer_loop(pr: Profile, screen, screen_rect):
 
     lines = draw_profile(screen, pr)
 
-    next(lines)  # start the generator
+    view_targets = next(lines)  # start the generator
 
     while running:
         # poll for events
@@ -160,6 +169,24 @@ def viewer_loop(pr: Profile, screen, screen_rect):
                     delta_t = 0.0
                 elif event.key == pygame.locals.K_ESCAPE:
                     sys.exit(0)
+            elif event.type == pygame.MOUSEWHEEL:
+                if event.y > 0:
+                    if zoom < 0.0:
+                        zoom = 0.05
+                    else:
+                        zoom = 0.0
+                elif event.y < 0:
+                    if zoom > 0.0:
+                        zoom = -0.05
+                    else:
+                        zoom = 0.0
+
+
+            elif event.type == pygame.MOUSEBUTTONUP:
+                for tgt in view_targets:
+                    if tgt.rect.collidepoint(event.pos):
+                        print(tgt.name)
+                        
 
         if zoom != 0.0:
             #print(f"{zoom=} {start_time=} {end_time=} ")
@@ -177,7 +204,7 @@ def viewer_loop(pr: Profile, screen, screen_rect):
             # fill the screen with a color to wipe away anything from last frame
             screen.fill("black")
 
-            lines.send((start_time, end_time))
+            view_targets = lines.send((start_time, end_time))
 
             # RENDER YOUR GAME HERE
 
